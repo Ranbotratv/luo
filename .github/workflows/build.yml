@@ -1,0 +1,45 @@
+name: Build dylib
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Zip dosyasını aç
+        run: unzip -o LuaOverlayTweak.zip
+
+      - name: Araçları kur
+        run: brew install ldid dpkg make
+
+      - name: Theos kur
+        run: |
+          git clone --recursive https://github.com/theos/theos.git $HOME/theos
+          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
+
+      - name: Lua kaynaklarını indir
+        working-directory: LuaOverlayTweak
+        run: ./scripts/vendor_lua.sh
+
+      - name: Derle
+        working-directory: LuaOverlayTweak
+        run: gmake FINALPACKAGE=1
+
+      - name: Substrate bağımlılığı kontrolü
+        working-directory: LuaOverlayTweak
+        run: |
+          F=$(find .theos/obj -name "LuaOverlay.dylib" | head -1)
+          echo "Dosya: $F"
+          otool -L "$F"
+          file "$F"
+          if otool -L "$F" | grep -qi substrate; then echo "HATA: Substrate bağımlılığı var"; exit 1; fi
+          mkdir -p ../out && cp "$F" ../out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LuaOverlay-dylib
+          path: out/LuaOverlay.dylib
